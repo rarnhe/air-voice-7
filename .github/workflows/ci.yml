@@ -33,6 +33,16 @@ jobs:
         if: runner.os == 'macOS'
         run: clang -fblocks -fobjc-arc -framework Foundation -framework AudioToolbox -Isrc/tweak -Isrc/shared tests/result.m src/tweak/AVResult.m -o /tmp/result && /tmp/result
 
+      - name: Verify public address exclusions
+        if: runner.os != 'Windows'
+        run: cc -Wall -Werror -Isrc/shared tests/address.c -o /tmp/address && /tmp/address
+      - name: Test local Host and Origin checks, redirects and reader
+        if: runner.os == 'macOS'
+        run: |
+          clang -fobjc-arc -fblocks -framework Foundation -Isrc/daemon -Isrc/tls -Isrc/shared \
+            -I"$(xcrun --show-sdk-path)/usr/include/libxml2" tests/gateway.m \
+            src/daemon/{AWURLRouter,AWHTMLRewriter,AWResourceLoader}.m -lxml2 -lz -o /tmp/gateway
+          /tmp/gateway
   build-ios7-native:
     runs-on: ubuntu-24.04
     steps:

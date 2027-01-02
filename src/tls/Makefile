@@ -21,7 +21,7 @@ IOS_FLAGS := -target arm64-apple-ios7.0 -isysroot $(SDK)
 IOS_LDFLAGS := -fuse-ld=$(TOOLCHAIN_BIN)/ld
 endif
 
-MBEDTLS_VER := 3.6.2
+MBEDTLS_VER := 3.6.8
 MBEDTLS_DIR := $(CURDIR)/vendor/mbedtls-$(MBEDTLS_VER)
 MBEDTLS_LIB_DIR := $(MBEDTLS_DIR)/library
 MBEDTLS_TAR_NAME := mbedtls-$(MBEDTLS_VER).tar.bz2

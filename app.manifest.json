@@ -1,6 +1,6 @@
 {
   "name": "AirVoice7",
-  "displayName": "AirVoice7",
+  "displayName": "Air Voice",
   "version": "1.0.0",
   "description": "Headless iOS 7 voice dictation and AI assistant (AudioQueue RAM WAV + mbedTLS 3.6 TLS 1.3 + JavaScriptCore ES5)",
   "bundleId": "com.local.airvoice7",
@@ -9,7 +9,7 @@
   "tweakName": "AirVoiceTweak",
   "notifyPrefix": "com.local.airvoice7",
   "runtimeDir": "/var/mobile/Library/AirVoice7",
-  "defaultPort": 18080,
+  "defaultPort": 8080,
   "minIosVersion": "7.0",
   "sdkVersion": "11.4",
   "archs": "arm64",

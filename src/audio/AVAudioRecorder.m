@@ -71,6 +71,9 @@ static inline void AirVoiceWriteLE32(uint8_t *dst, uint32_t val) {
 
     NSMutableData *_pcmBuffer;
     dispatch_source_t _timeoutTimer;
+    dispatch_block_t _endpointHandler;
+    dispatch_queue_t _endpointQueue;
+    AVVadState _vadState;
 }
 
 - (void)handleInputCallbackWithQueue:(AudioQueueRef)inAQ buffer:(AudioQueueBufferRef)inBuffer;
@@ -128,6 +131,9 @@ static AV7AudioRecorder *gSharedRecorder = nil;
         _captureEndTime = 0;
         _pcmBuffer = nil;
         _timeoutTimer = nil;
+        _endpointHandler = nil;
+        _endpointQueue = nil;
+        memset(&_vadState, 0, sizeof(_vadState));
     }
     return self;
 }
@@ -235,9 +241,19 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     }
 }
 
+- (void)setEndpointHandler:(dispatch_block_t)handler queue:(dispatch_queue_t)queue {
+    pthread_mutex_lock(&_dataLock);
+    _endpointHandler = [handler copy];
+    _endpointQueue = handler ? (queue ?: dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0)) : nil;
+    memset(&_vadState, 0, sizeof(_vadState));
+    pthread_mutex_unlock(&_dataLock);
+}
+
 - (void)handleInputCallbackWithQueue:(AudioQueueRef)inAQ buffer:(AudioQueueBufferRef)inBuffer {
     BOOL shouldTriggerMaxDurationStop = NO;
     uint64_t timeoutGeneration = 0;
+    dispatch_block_t endpointToFire = nil;
+    dispatch_queue_t endpointQueue = nil;
 
     pthread_mutex_lock(&_dataLock);
 
@@ -247,22 +263,37 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     }
 
     if (inBuffer->mAudioDataByteSize > 0 && inBuffer->mAudioData != NULL && _pcmBuffer != nil) {
-        NSUInteger currentLen = _pcmBuffer.length;
-        if (currentLen < kAirVoiceMaxPcmBytes) {
-            NSUInteger remaining = kAirVoiceMaxPcmBytes - currentLen;
-            NSUInteger toCopy = (NSUInteger)inBuffer->mAudioDataByteSize;
-            if (toCopy > remaining) {
-                toCopy = remaining;
+        BOOL waitingForVadSpeech = (_endpointHandler != nil && !_vadState.speechDetected);
+        NSUInteger toCopy = (NSUInteger)inBuffer->mAudioDataByteSize;
+        if (!waitingForVadSpeech) {
+            NSUInteger currentLen = _pcmBuffer.length;
+            if (currentLen >= kAirVoiceMaxPcmBytes) {
+                toCopy = 0;
+            } else if (toCopy > kAirVoiceMaxPcmBytes - currentLen) {
+                toCopy = kAirVoiceMaxPcmBytes - currentLen;
             }
-            if (toCopy > 0) {
-                AVMeter m = AVMeasure(inBuffer->mAudioData, toCopy);
-                if (_levelToken != NOTIFY_TOKEN_INVALID)
-                    notify_set_state(_levelToken, ((uint64_t)m.peak << 16) | m.rms);
-                [_pcmBuffer appendBytes:inBuffer->mAudioData length:toCopy];
+        }
+        if (toCopy > 0) {
+            AVMeter m = AVMeasure(inBuffer->mAudioData, toCopy);
+            if (_levelToken != NOTIFY_TOKEN_INVALID)
+                notify_set_state(_levelToken, ((uint64_t)m.peak << 16) | m.rms);
+            [_pcmBuffer appendBytes:inBuffer->mAudioData length:toCopy];
+            if (_endpointHandler != nil) {
+                if (AVVadFeed(&_vadState, m)) {
+                    endpointToFire = _endpointHandler;
+                    endpointQueue = _endpointQueue;
+                    _endpointHandler = nil;
+                    _endpointQueue = nil;
+                } else if (!_vadState.speechDetected && _pcmBuffer.length > 320000U) {
+                    NSUInteger keep = 32000U;
+                    NSUInteger drop = _pcmBuffer.length - keep;
+                    [_pcmBuffer replaceBytesInRange:NSMakeRange(0, drop) withBytes:NULL length:0];
+                }
             }
         }
 
-        if (_pcmBuffer.length >= kAirVoiceMaxPcmBytes && !_stopping) {
+        if (_pcmBuffer.length >= kAirVoiceMaxPcmBytes && !_stopping &&
+            (_endpointHandler == nil || _vadState.speechDetected)) {
             _stopping = YES;
             _isRecording = NO;
             _timedOut = YES;
@@ -278,6 +309,10 @@ static AV7AudioRecorder *gSharedRecorder = nil;
 
     pthread_mutex_unlock(&_dataLock);
 
+    if (endpointToFire && endpointQueue) {
+        dispatch_async(endpointQueue, endpointToFire);
+    }
+
     if (shouldTriggerMaxDurationStop) {
         __weak typeof(self) weakSelf = self;
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -291,6 +326,19 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     pthread_mutex_lock(&_lifecycleLock);
 
     pthread_mutex_lock(&_dataLock);
+    if (generation == _sessionGeneration && _isRecording && _endpointHandler != nil && !_vadState.speechDetected) {
+        if (_timeoutTimer) {
+            dispatch_source_set_timer(
+                _timeoutTimer,
+                dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAirVoiceMaxDurationSeconds * NSEC_PER_SEC)),
+                DISPATCH_TIME_FOREVER,
+                (uint64_t)(100ULL * NSEC_PER_MSEC));
+        }
+        pthread_mutex_unlock(&_dataLock);
+        pthread_mutex_unlock(&_lifecycleLock);
+        return;
+    }
+
     if (generation != _sessionGeneration || (_audioQueue == NULL && !_isRecording)) {
         if (generation == _sessionGeneration) {
             [self cancelTimeoutTimerLocked];
@@ -365,6 +413,9 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     _timedOut = NO;
     _acceptingAudio = NO;
     _stopping = NO;
+    _endpointHandler = nil;
+    _endpointQueue = nil;
+    memset(&_vadState, 0, sizeof(_vadState));
     _sessionGeneration++;
     uint64_t currentGen = _sessionGeneration;
     pthread_mutex_unlock(&_dataLock);
@@ -549,6 +600,9 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     }
     _acceptingAudio = NO;
     _timedOut = NO;
+    _endpointHandler = nil;
+    _endpointQueue = nil;
+    memset(&_vadState, 0, sizeof(_vadState));
     NSMutableData *capturedPcm = _pcmBuffer;
     _pcmBuffer = nil;
     CFAbsoluteTime startTime = _startTime;
@@ -607,6 +661,9 @@ static AV7AudioRecorder *gSharedRecorder = nil;
     _isRecording = NO;
     _timedOut = NO;
     _pcmBuffer = nil;
+    _endpointHandler = nil;
+    _endpointQueue = nil;
+    memset(&_vadState, 0, sizeof(_vadState));
     _sessionGeneration++;
 
     AudioQueueRef queueToDispose = _audioQueue;

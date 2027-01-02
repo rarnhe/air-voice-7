@@ -53,7 +53,7 @@ static void EnsureDaemonRunning(void) {
     AppNotifyWriteAndPost(APP_NOTIFY_TOGGLE, nextState);
     notify_post(nextState != 0 ? APP_NOTIFY_START : APP_NOTIFY_STOP);
 
-    application.applicationIconBadgeNumber = 0;
+    application.applicationIconBadgeNumber = nextState ? APP_DEFAULT_PORT : 0;
     AudioServicesPlaySystemSound(nextState != 0 ? 1104 : 1105);
     AppAppendLog(@APP_LOG_FILE, @"App", nextState ? @"Headless IPA toggled ON" : @"Headless IPA toggled OFF");
 

@@ -10,6 +10,7 @@
 @end
 
 @interface AirVoiceTlsRequest : NSObject
+@property(nonatomic,assign) BOOL publicReader;
 @property (nonatomic, copy) NSString *method;          // "GET", "POST", etc.
 @property (nonatomic, copy) NSString *url;             // Full https:// or http:// URL
 @property (nonatomic, copy) NSDictionary<NSString *, NSString *> *headers;

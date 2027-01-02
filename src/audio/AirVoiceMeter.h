@@ -37,3 +37,55 @@ static inline int AVValidWav(const void *data, size_t bytes, size_t pcm) {
         !memcmp(p+8, "WAVEfmt ", 8) && !memcmp(p+36, "data", 4) && size == pcm &&
         !memcmp(p+16, "\x10\0\0\0\1\0\1\0\x80\x3e\0\0\0\x7d\0\0\2\0\x10\0", 20);
 }
+
+typedef struct {
+    unsigned noiseFloor;
+    unsigned speechFrames;
+    unsigned silenceFrames;
+    unsigned activeFrames;
+    uint8_t speechDetected;
+    uint8_t ended;
+} AVVadState;
+
+static inline int AVVadFeed(AVVadState *v, AVMeter m) {
+    if (!v) return 0;
+    if (v->ended) return 1;
+    if (!v->speechDetected) {
+        if (v->noiseFloor == 0U) {
+            unsigned nf = m.rms < 240U ? m.rms : 80U;
+            if (nf < 40U) nf = 40U;
+            if (nf > 600U) nf = 600U;
+            v->noiseFloor = nf;
+        }
+        unsigned thresh = v->noiseFloor * 3U;
+        if (thresh < 240U) thresh = 240U;
+        if (m.rms >= thresh || m.peak >= 1200U) {
+            v->speechFrames++;
+            if (v->speechFrames >= 2U) {
+                v->speechDetected = 1;
+                v->silenceFrames = 0U;
+                v->activeFrames = v->speechFrames;
+            }
+        } else {
+            v->speechFrames = 0U;
+            unsigned nf = (v->noiseFloor * 7U + m.rms) / 8U;
+            if (nf < 40U) nf = 40U;
+            if (nf > 600U) nf = 600U;
+            v->noiseFloor = nf;
+        }
+        return 0;
+    }
+    v->activeFrames++;
+    unsigned silThresh = v->noiseFloor * 2U;
+    if (silThresh < 160U) silThresh = 160U;
+    if (m.rms < silThresh && m.peak < 900U) {
+        v->silenceFrames++;
+    } else {
+        v->silenceFrames = 0U;
+    }
+    if (v->silenceFrames >= 13U || v->activeFrames >= 550U) {
+        v->ended = 1;
+        return 1;
+    }
+    return 0;
+}

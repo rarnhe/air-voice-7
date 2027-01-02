@@ -7,3 +7,4 @@
 #import <Foundation/Foundation.h>
 int ConnectLoopback(int timeoutMs, int *outErrno);
 BOOL SendLoopbackPost(const char *path, int timeoutMs, BOOL allowFallback, NSString **outText);
+BOOL SendLoopbackPostEx(const char *path, int timeoutMs, BOOL allowFallback, NSString **outText, NSString **outRawText);

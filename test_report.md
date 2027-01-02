@@ -49,3 +49,23 @@ macOS 的 tests/result.m 新增连续三轮启动和完成。测试运行插件�
 - 本地通过 npm run check:manifest、npm run typecheck、npm test、npm run build:ios7 和 CI 解包检查。清单同步后只生成一个 src/Makefile，应用与四个子项目均完成构建。
 - 用 unzip 和 dpkg-deb -R 分别展开新旧 IPA 与 DEB，比较 57 个路径条目及权限，再用 diff -qr 比较全部解包文件。两次比较均无差异，覆盖主程序、插件、守护进程、图标、配置和安装脚本。未比较压缩容器的时间戳。
 - CI 新增逐个比对两个包内的 Info.plist 和全部 PNG。此次没有改动设备运行逻辑，也没有重新进行 iPad 实机测试。
+
+## 桌面显示名回归
+
+本地通过 npm run typecheck 和 npm test。检查 CFBundleDisplayName 为 Air Voice，可执行文件仍为 AirVoice7，Bundle ID、守护进程名和运行目录保持原值。CI 解包比对 IPA、DEB 中的 Info.plist，结果见本提交 Actions。未连接真机验证图标缓存。
+
+## 8080 网关和 mbedTLS 3.6.8
+
+本地通过清单校验、类型检查、npm test、C 地址过滤、npm run build:ios7 和 CI 解包检查。此前安装包一致性对比仅针对历史目录迁移，本次守护进程和键盘通信均有变化。
+
+macOS 新增 socketpair 测试。模拟设备本机与局域网来源，检查带专用头的本机命令、局域网伪造控制请求、拒绝未允许目标、相对链接、脚本过滤和跨域重定向限制。结果见本提交 Actions。
+
+未连接真机。待验证 Wi-Fi en0 地址与掩码、真实握手、同子网访问、两端同时听写和阅读、连续听写及关闭阅读开关后的直连。
+
+## 2027-01-02 回环监听与原生端口角标
+
+本轮取代前述局域网阅读方案。Linux、Node 24.24.0 下 check:manifest、typecheck、npm test、git diff --check 均通过。cc -Wall -Werror 编译并运行 tests/address.c 通过，使用生产绑定函数和临时端口，通过 getsockname 确认仅绑定 127.0.0.1。清单与调用点检查覆盖 8080。
+
+角标静态检查覆盖 Air Voice 图标限定、原生 getter、模型更新、刷新通知和 IPA 直接启动路径。macOS 网关测试检查非本机 Host 和外部 Origin 拒绝、阅读与重定向。跨平台及安装包结果见本次提交的 Actions。
+
+未连接 iPad。真机验收步骤为开启后确认右上角显示 8080，重启 SpringBoard 后状态保持，关闭后角标消失，再次开启恢复。检查其他图标角标不变，关闭听写后本机阅读仍可用。

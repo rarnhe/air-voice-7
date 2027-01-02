@@ -31,8 +31,8 @@ const THEOS_ASSETS: DownloadAsset[] = [
   },
   {
     key: 'NEEDS_MBEDTLS',
-    fileName: 'mbedtls-3.6.2.tar.bz2',
-    url: 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2'
+    fileName: 'mbedtls-3.6.8.tar.bz2',
+    url: 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2'
   }
 ];
 
@@ -129,7 +129,7 @@ async function prestageTheosArchives(projectRoot: string): Promise<void> {
   }
 
   const cacheDir = path.join(projectRoot, '.theos-cache');
-  const mbedtlsCachePath = path.join(cacheDir, 'mbedtls-3.6.2.tar.bz2');
+  const mbedtlsCachePath = path.join(cacheDir, 'mbedtls-3.6.8.tar.bz2');
   if (!fs.existsSync(mbedtlsCachePath) || fs.statSync(mbedtlsCachePath).size <= 1024) {
     flags.add('NEEDS_MBEDTLS');
   }

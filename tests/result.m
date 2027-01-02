@@ -9,13 +9,24 @@ BOOL IsAirVoiceEnabled(void) { return YES; }
 dispatch_queue_t AirVoiceNetQueue(void) { return dispatch_get_main_queue(); }
 static int starts, stops;
 static BOOL waiting;
-BOOL SendLoopbackPost(const char *path, int ms, BOOL fallback, NSString **out) {
-    if (!strcmp(path, "/start")) ++starts;
+BOOL SendLoopbackPostEx(const char *path, int ms, BOOL fallback, NSString **out, NSString **outRaw) {
+    (void)ms;
+    (void)fallback;
+    if (!strcmp(path, "/start") || !strcmp(path, "/siri/start")) ++starts;
     else if (!strcmp(path, "/stop")) {
         ++stops;
-        *out = @"你好";
+        if (out) *out = @"你好";
+    } else if (!strcmp(path, "/siri/stop")) {
+        ++stops;
+        if (out) *out = @"你好，我是DeepSeek";
+        if (outRaw) *outRaw = @"你好";
+    } else if (!strcmp(path, "/siri/reset")) {
+        // Siri reset allowed
     } else abort(); // UIKit cleanup must not send /cancel.
     return YES;
+}
+BOOL SendLoopbackPost(const char *path, int ms, BOOL fallback, NSString **out) {
+    return SendLoopbackPostEx(path, ms, fallback, out, nil);
 }
 
 @interface Editor : NSObject

@@ -29,4 +29,43 @@ int main(void) {
         assert(!AVValidWav(wav, sizeof wav, sizeof pcm));
         wav[i] ^= 1;
     }
+
+    // VAD: pure silence never triggers
+    AVVadState vad = {0};
+    for (int i = 0; i < 200; ++i) {
+        assert(AVVadFeed(&vad, (AVMeter){10, 5}) == 0);
+        assert(!vad.speechDetected && !vad.ended);
+    }
+
+    // VAD: single transient spike does not trigger speechDetected
+    assert(AVVadFeed(&vad, (AVMeter){2000, 500}) == 0);
+    assert(vad.speechFrames == 1 && !vad.speechDetected);
+    for (int i = 0; i < 15; ++i) {
+        assert(AVVadFeed(&vad, (AVMeter){20, 8}) == 0);
+        assert(!vad.speechDetected && !vad.ended);
+    }
+
+    // VAD: 200ms onset + 0.8s brief pause continues + 1.3s trailing silence triggers endpoint
+    AVVadState v2 = {0};
+    for (int i = 0; i < 5; ++i) assert(AVVadFeed(&v2, (AVMeter){100, 60}) == 0);
+    assert(AVVadFeed(&v2, (AVMeter){1500, 400}) == 0);
+    assert(!v2.speechDetected);
+    assert(AVVadFeed(&v2, (AVMeter){1500, 400}) == 0);
+    assert(v2.speechDetected == 1);
+    for (int i = 0; i < 8; ++i) assert(AVVadFeed(&v2, (AVMeter){50, 20}) == 0);
+    assert(!v2.ended && v2.silenceFrames == 8);
+    for (int i = 0; i < 3; ++i) assert(AVVadFeed(&v2, (AVMeter){1800, 500}) == 0);
+    assert(v2.silenceFrames == 0 && !v2.ended);
+    for (int i = 0; i < 12; ++i) assert(AVVadFeed(&v2, (AVMeter){40, 15}) == 0);
+    assert(!v2.ended && v2.silenceFrames == 12);
+    assert(AVVadFeed(&v2, (AVMeter){40, 15}) == 1);
+    assert(v2.ended == 1);
+
+    // VAD: max ~55s active speech cap triggers endpoint
+    AVVadState vMax = {0};
+    assert(AVVadFeed(&vMax, (AVMeter){1500, 400}) == 0);
+    assert(AVVadFeed(&vMax, (AVMeter){1500, 400}) == 0);
+    for (int i = 2; i < 549; ++i) assert(AVVadFeed(&vMax, (AVMeter){1500, 400}) == 0);
+    assert(AVVadFeed(&vMax, (AVMeter){1500, 400}) == 1);
+    assert(vMax.ended == 1);
 }

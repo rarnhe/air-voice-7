@@ -13,6 +13,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
+#include "AWAddress.h"
+#define AW_MAX_BODY (2 * 1024 * 1024)
 #include <poll.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -403,13 +405,13 @@ static int AirVoiceWaitSocket(AirVoiceSocketCtx *ctx, short events) {
     }
 }
 
-static int AirVoiceConnectWithTimeout(const char *host, uint16_t port, int64_t deadlineMs, NSString **outError) {
+static int AirVoiceConnectWithTimeout(BOOL reader, const char *host, uint16_t port, int64_t deadlineMs, NSString **outError) {
     char portBuf[16];
     snprintf(portBuf, sizeof(portBuf), "%u", (unsigned int)port);
 
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
+    hints.ai_family = reader ? AF_INET : AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
     struct addrinfo *res = NULL;
@@ -435,6 +437,7 @@ static int AirVoiceConnectWithTimeout(const char *host, uint16_t port, int64_t d
             break;
         }
 
+        if (reader && !AWPublicAddress(rp->ai_addr)) continue;
         int fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
         if (fd < 0) {
             lastErr = errno;
@@ -1089,7 +1092,7 @@ static void AirVoiceDecodeChunkedIncremental(AirVoiceChunkDecoder *dec,
         return resp;
     }
 
-    int fd = AirVoiceConnectWithTimeout(hostCStr, parsedUrl.port, deadlineMs, &errMsg);
+    int fd = AirVoiceConnectWithTimeout(request.publicReader, hostCStr, parsedUrl.port, deadlineMs, &errMsg);
     if (fd < 0) {
         resp.errorMessage = errMsg ?: @"TCP connection failed";
         return resp;
@@ -1239,6 +1242,7 @@ static void AirVoiceDecodeChunkedIncremental(AirVoiceChunkDecoder *dec,
 
                 AirVoiceDecodeChunkedIncremental(&dec, recvBuf, bodyOut, &errMsg);
                 while (dec.state != ChunkStateDone && dec.state != ChunkStateError) {
+                    if (request.publicReader && bodyOut.length + recvBuf.length > AW_MAX_BODY) { resp.errorMessage = @"Response too large"; goto cleanup; }
                     if (peerClosed) {
                         resp.errorMessage = @"Truncated chunked HTTP response body";
                         goto cleanup;
@@ -1261,7 +1265,7 @@ static void AirVoiceDecodeChunkedIncremental(AirVoiceChunkDecoder *dec,
                 NSString *clStr = headers[@"content-length"];
                 char *endPtr = NULL;
                 long long expectedLen = strtoll([clStr UTF8String] ?: "", &endPtr, 10);
-                if (expectedLen < 0 || endPtr == [clStr UTF8String]) {
+                if ((request.publicReader && expectedLen > AW_MAX_BODY) || expectedLen < 0 || endPtr == [clStr UTF8String]) {
                     resp.errorMessage = [NSString stringWithFormat:@"Invalid Content-Length header: %@", clStr];
                     goto cleanup;
                 }
@@ -1290,6 +1294,7 @@ static void AirVoiceDecodeChunkedIncremental(AirVoiceChunkDecoder *dec,
                     [bodyOut appendData:recvBuf];
                 }
                 while (!peerClosed) {
+                    if (request.publicReader && bodyOut.length > AW_MAX_BODY) { resp.errorMessage = @"Response too large"; goto cleanup; }
                     ssize_t n = AirVoiceTransportReadSome(parsedUrl.isHttps, &ssl, &sockCtx, tmp, sizeof(tmp), &peerClosed, &errMsg);
                     if (n < 0) {
                         resp.errorMessage = errMsg ?: @"Failed reading HTTP response body";
@@ -1302,6 +1307,7 @@ static void AirVoiceDecodeChunkedIncremental(AirVoiceChunkDecoder *dec,
             }
         }
 
+        if (request.publicReader && bodyOut.length > AW_MAX_BODY) { resp.errorMessage = @"Response too large"; goto cleanup; }
         resp.bodyData = bodyOut;
         if (bodyOut.length == 0) {
             resp.bodyText = @"";

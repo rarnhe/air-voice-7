@@ -71,37 +71,15 @@ static void WriteHttpJsonAndClose(int fd, int status, NSString *jsonBody) {
     close(fd);
 }
 
-// Only bodyless commands are supported. Limit both header size and read time.
-static NSString *ReadCommand(int fd) {
-    char buf[4096];
-    size_t used = 0;
-    CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 2;
-    while (used < sizeof(buf)-1 && CFAbsoluteTimeGetCurrent() < deadline) {
-        ssize_t n = recv(fd, buf+used, sizeof(buf)-1-used, 0);
-        if (n <= 0) return nil;
-        used += n;
-        buf[used] = 0;
-        if (!strstr(buf, "\r\n\r\n")) continue;
-        *strstr(buf, "\r\n") = 0;
-        if (!strcmp(buf,"GET /health HTTP/1.1") || !strcmp(buf,"GET /api/health HTTP/1.1")) return @"health";
-        if (!strcmp(buf,"POST /start HTTP/1.1")) return @"start";
-        if (!strcmp(buf,"POST /stop HTTP/1.1")) return @"stop";
-        if (!strcmp(buf,"POST /cancel HTTP/1.1")) return @"cancel";
-        return nil;
-    }
-    return nil;
-}
+#import "AWGateway.h"
+#include "AVListener.h"
 
 BOOL StartControl(AVDictationSession *session, dispatch_queue_t control) {
     int server = socket(AF_INET, SOCK_STREAM, 0);
     if (server < 0) return NO;
     int yes = 1;
     setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-    struct sockaddr_in addr = {0};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(APP_DEFAULT_PORT);
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(server, (struct sockaddr *)&addr, sizeof(addr)) || listen(server, 8) ||
+    if (AVBindLoopback(server, APP_DEFAULT_PORT) || listen(server, 8) ||
         fcntl(server, F_SETFL, O_NONBLOCK) < 0) {
         close(server);
         return NO;
@@ -110,6 +88,8 @@ BOOL StartControl(AVDictationSession *session, dispatch_queue_t control) {
     static dispatch_source_t listener;
     listener = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, server, 0, io);
     if (!listener) { close(server); return NO; }
+    NSString *secret = [NSUUID UUID].UUIDString;
+    NSString *host = [NSString stringWithFormat:@"127.0.0.1:%d", APP_DEFAULT_PORT];
     dispatch_semaphore_t slots = dispatch_semaphore_create(12);
     dispatch_source_set_event_handler(listener, ^{
         int fd = accept(server, NULL, NULL);
@@ -120,9 +100,11 @@ BOOL StartControl(AVDictationSession *session, dispatch_queue_t control) {
             struct timeval tv = {2,0};
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-            NSString *command = ReadCommand(fd);
+            NSString *command = nil;
+            @try { AWHandleClient(fd,host,secret,&command); }
+            @catch (NSException *e) { command = nil; }
             if (!command) {
-                WriteHttpJsonAndClose(fd, 400, @"{\"status\":\"error\"}");
+                close(fd);
                 dispatch_semaphore_signal(slots);
                 return;
             }

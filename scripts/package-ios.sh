@@ -13,7 +13,7 @@ import json, shlex, sys
 with open(sys.argv[1], 'r', encoding='utf-8') as f:
     m = json.load(f)
 fields = {
-    'APP_NAME': m['displayName'],
+    'APP_NAME': m['name'],
     'APP_VERSION': m['version'],
     'APP_DESC': m['description'],
     'BUNDLE_ID': m['bundleId'],
@@ -118,6 +118,11 @@ if ! command -v ldid >/dev/null 2>&1; then
   chmod 0755 "$HOME/.local/bin/ldid"
 fi
 
+python3 - "$cache_dir/mbedtls-3.6.8.tar.bz2" <<'PYHASH'
+import hashlib, sys
+if hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() != 'bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b':
+    sys.exit('mbedTLS archive checksum mismatch')
+PYHASH
 export AIRVOICE_CACHE_DIR="$cache_dir"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -239,11 +244,9 @@ if [ ! -f "${RUNTIME_DIR}/config.json" ]; then
   "asrUrl": "https://api.siliconflow.cn/v1/audio/transcriptions",
   "asrApiKey": "",
   "asrModel": "FunAudioLLM/SenseVoiceSmall",
-  "llmUrl": "https://api.deepseek.com/chat/completions",
+  "llmUrl": "https://api.deepseek.com",
   "llmApiKey": "",
-  "llmModel": "deepseek-chat",
-  "wakePrefixes": ["问一下", "翻译成英文", "翻译成中文", "润色"],
-  "timeoutMs": 15000
+  "llmModel": "deepseek-flash"
 }
 CFGEOF
 fi

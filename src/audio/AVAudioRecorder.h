@@ -9,6 +9,7 @@ extern NSString * const AirVoiceAudioRecorderErrorDomain;
 - (BOOL)prepareAudioSession:(NSError **)error;
 - (void)releaseIdleAudioSession;
 - (BOOL)startRecording:(NSError **)outError;
+- (void)setEndpointHandler:(dispatch_block_t)handler queue:(dispatch_queue_t)queue;
 - (NSData *)stopRecordingWithDurationMs:(NSUInteger *)outDurationMs error:(NSError **)outError;
 - (void)cancelRecording;
 // 纯内存 RIFF/WAV 封装辅助函数（便于单元测试校验 44 字节 WAV 头）

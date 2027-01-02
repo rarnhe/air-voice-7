@@ -2,7 +2,7 @@
 #ifndef APP_GENERATED_CONFIG_H
 #define APP_GENERATED_CONFIG_H
 
-#define APP_DISPLAY_NAME "AirVoice7"
+#define APP_DISPLAY_NAME "Air Voice"
 #define APP_BUNDLE_ID "com.local.airvoice7"
 #define APP_DAEMON_NAME "airvoice7d"
 #define APP_DAEMON_LABEL "com.airvoice7.daemon"
@@ -27,8 +27,9 @@
 #define APP_NOTIFY_STOP "com.local.airvoice7.stop"
 #define APP_NOTIFY_STATE "com.local.airvoice7.state"
 #define APP_NOTIFY_TWEAK "com.local.airvoice7.tweak"
+#define APP_NOTIFY_SIRI_ENDPOINT "com.local.airvoice7.siri.endpoint"
 #define APP_QUEUE_LABEL "com.local.airvoice7.queue"
 
-#define APP_DEFAULT_PORT 18080
+#define APP_DEFAULT_PORT 8080
 
 #endif

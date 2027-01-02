@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "AVHooks.h"
 #include <stdio.h>
 #include <string.h>
@@ -27,12 +28,42 @@ BOOL IsTargetIcon(__unsafe_unretained id icon) {
     return [bid isEqualToString:@APP_BUNDLE_ID];
 }
 
+NSString *AirVoicePortBadge(void) {
+    return IsAirVoiceEnabled() ? [NSString stringWithFormat:@"%d", APP_DEFAULT_PORT] : nil;
+}
+
+static void SyncApplicationBadge(id icon) {
+    SEL application = NSSelectorFromString(@"application");
+    Method getter = class_getInstanceMethod([icon class], application);
+    char type[64] = {0};
+    if (!getter || method_getNumberOfArguments(getter) != 2) return;
+    method_getReturnType(getter, type, sizeof(type));
+    if (type[0] != '@') return;
+    id app = ((id (*)(id, SEL))[icon methodForSelector:application])(icon, application);
+    if (!app) return;
+
+    SEL setBadge = NSSelectorFromString(@"setBadge:");
+    Method setter = class_getInstanceMethod([app class], setBadge);
+    if (!setter || method_getNumberOfArguments(setter) != 3) return;
+    method_getReturnType(setter, type, sizeof(type));
+    if (type[0] != 'v') return;
+    method_getArgumentType(setter, 2, type, sizeof(type));
+    if (type[0] != '@') return;
+    NSString *value = AirVoicePortBadge();
+    ((void (*)(id, SEL, id))[app methodForSelector:setBadge])(app, setBadge, value);
+}
+
 void RefreshSpringBoardIcon(void) {
     id ctrl = [NSClassFromString(@"SBIconController") sharedInstance];
     id model = [ctrl respondsToSelector:@selector(model)] ? [ctrl model] : nil;
     id icon = [model respondsToSelector:@selector(expectedIconForDisplayIdentifier:)]
         ? [model expectedIconForDisplayIdentifier:@APP_BUNDLE_ID]
         : nil;
+    if (!IsTargetIcon(icon)) return;
+    SyncApplicationBadge(icon);
+    SEL changed = NSSelectorFromString(@"noteBadgeDidChange");
+    if ([icon respondsToSelector:changed])
+        ((void (*)(id, SEL))[icon methodForSelector:changed])(icon, changed);
     if ([icon respondsToSelector:@selector(reloadIconImagePurgingImageCache:)]) {
         [icon reloadIconImagePurgingImageCache:YES];
     }

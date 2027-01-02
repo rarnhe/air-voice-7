@@ -19,7 +19,7 @@ int AVRunService(void) {
     dispatch_queue_t serialQueue = dispatch_queue_create(APP_QUEUE_LABEL, DISPATCH_QUEUE_SERIAL);
     AVDictationSession *session = [[AVDictationSession alloc] initWithQueue:serialQueue];
     if (!StartControl(session, serialQueue)) {
-        AppAppendLog(@APP_LOG_FILE, @"daemon", @"Cannot open loopback control port");
+        AppAppendLog(@APP_LOG_FILE, @"daemon", @"Cannot open shared HTTP port");
         return 1;
     }
     // Both icon paths persist the state before posting. Plain notify_post
